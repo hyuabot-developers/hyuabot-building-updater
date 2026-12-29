@@ -32,6 +32,7 @@ async def fetch_campus() -> list[dict]:
                 .replace("학술정보관(커리어개발센터)", "학술정보관")
                 .replace("실용음악관(Muse Hall)", "뮤즈홀(실용음악관)")
                 .replace("한양맞춤의약연구원", "맞춤의약연구원(HY-IPT)")
+                .replace("언론정보관", "일신재")
             )
             building_list.append({"id": raw_data[index], "name": name})
     return building_list
