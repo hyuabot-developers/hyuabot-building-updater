@@ -1,4 +1,3 @@
-import asyncio
 import csv
 import os
 
@@ -12,6 +11,7 @@ BASE_URL = "https://m.blog.naver.com/api/blogs/hyerica4473/search/post"
 search_keyword = (
     "%EA%B1%B4%EB%AC%BC%20%EB%82%B4%EB%B6%80%20%EA%B5%AC%EC%A1%B0%EB%8F%84"
 )
+MAX_SEARCH_PAGES = 20
 origin = (
     "https://m.blog.naver.com/PostSearchList.naver?"
     "blogId=hyerica4473`&orderType=sim&searchText="
@@ -33,21 +33,26 @@ async def parse_building_location() -> dict[str, list[str]]:
 
 
 async def fetch_building_list(buildings: list[dict]) -> list[dict]:
-    pages = [1, 2, 3, 4]
-    urls = [f"{BASE_URL}?query={search_keyword}&page={page}" for page in pages]
     header = {"Referer": origin}
+    values: list[list[dict]] = []
     async with aiohttp.ClientSession(headers=header) as session:
-        tasks = []
-        for url in urls:
-            tasks.append(
-                asyncio.create_task(fetch_building_page(session, url))
-            )
-        values: list[list[dict]] = list(await asyncio.gather(*tasks))
+        # The number of result pages grows as posts are added,
+        # so read until an empty page.
+        for page in range(1, MAX_SEARCH_PAGES + 1):
+            url = f"{BASE_URL}?query={search_keyword}&page={page}"
+            value = await fetch_building_page(session, url)
+            if not value:
+                break
+            values.append(value)
     building_list: list[dict] = []
     for value in values:
         building_list.extend(
             filter(lambda x: "건물 내부 구조도" in x["title"], value)
         )
+
+    # A building can have an old and a rewritten post with the same title.
+    # Oldest first, so the newest post is the one that is kept.
+    building_list.sort(key=lambda x: x.get("addDate") or 0)
 
     location_list = await parse_building_location()
     for building in building_list:
@@ -57,6 +62,8 @@ async def fetch_building_list(buildings: list[dict]) -> list[dict]:
             .replace('<em class="highlight">건물 내부 구조도</em>', "")
             .replace('(커뮤니케이션&amp;컬처대학)', '')
             .replace("글로벌문화통상관", "솔성관")
+            .replace("언론정보관", "일신재")
+            .replace("학군단", "사회교육관")
             .strip()
         )
         post_no = building.get("logNo")
